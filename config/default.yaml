@@ -1,0 +1,85 @@
+# 手术排程优化器配置文件
+# 定义约束条件权重、求解超时等参数
+
+# 手术时段配置
+time_window:
+  # 手术室可用时间段
+  default_start: "08:00"        # 默认手术室开始时间
+  default_end: "18:00"          # 默认手术室结束时间
+  # 允许的最大工作时段长度（分钟）
+  max_workday_minutes: 600      # 10小时工作制
+  # 午休时段（分钟）
+  lunch_break_start: "12:00"    # 午休开始时间
+  lunch_break_duration: 60      # 午休时长（分钟）
+  # 是否考虑午休
+  consider_lunch_break: false
+
+# 资源上限配置
+resource_limits:
+  # 每间手术室最大并行器械包数
+  max_instruments_per_room: 3
+  # 每台手术最大护士数量
+  max_nurses_per_surgery: 4
+  # 每台手术最大麻醉师数量
+  max_anesthesiologists_per_surgery: 2
+  # 护士连续工作超时（分钟）
+  nurse_max_continuous_minutes: 240  # 4小时
+  # 麻醉师连续工作超时（分钟）
+  anesthesiologist_max_continuous_minutes: 180  # 3小时
+  # 护士最小休息间隔（分钟）
+  nurse_min_rest_minutes: 30
+  # 麻醉师最小休息间隔（分钟）
+  anesthesiologist_min_rest_minutes: 20
+  # 器械消毒冷却时间（分钟，默认）
+  default_sterilization_duration: 30
+  default_transport_time: 10
+
+# 多目标优化权重配置
+optimization_weights:
+  # 目标1：最小化总完成时间（Makespan）的权重
+  makespan_weight: 1.0
+
+  # 目标2：最大化资源利用率的权重
+  # 资源利用率 = 实际使用时长 / 总可用时长
+  utilization_weight: 0.5
+
+  # 目标3：最小化加班时间的权重
+  # 加班时间 = 手术实际结束时间 - 手术室下班时间
+  overtime_weight: 1.0
+
+  # 目标4：优先级加权完工时间
+  # 高优先级手术应更早完成
+  priority_weight: 1.0
+
+  # 目标5：最小化护士/麻醉师切换次数
+  stability_weight: 0.3
+
+# 资源利用率目标（百分比）
+utilization_targets:
+  operating_room: 0.85    # 手术室目标利用率 85%
+  nurse: 0.75              # 护士目标利用率 75%
+  anesthesiologist: 0.80   # 麻醉师目标利用率 80%
+  instrument: 0.70         # 器械包目标利用率 70%
+
+# 加班时间容忍（分钟）
+overtime_tolerance:
+  max_overtime_minutes: 60    # 单个手术室最大加班时间
+  warning_overtime_minutes: 30 # 预警加班时间
+
+# 求解器参数
+solver_params:
+  time_limit_seconds: 120      # 求解超时（秒）
+  num_workers: 4               # 并行工作线程数
+  log_search: false            # 是否记录搜索过程
+  enumerate_all_solutions: false # 是否枚举所有可行解（用于Pareto前沿）
+
+# Pareto前沿求解配置
+pareto:
+  enabled: false                # 是否启用Pareto前沿求解
+  max_solutions: 10            # 最大解数量
+  objective_weights:            # 权重组合，用于生成不同解
+    - { makespan: 1.0, utilization: 0.0, overtime: 0.0, priority: 0.0 }  # 最快解
+    - { makespan: 0.0, utilization: 1.0, overtime: 0.0, priority: 0.0 }  # 最高利用率解
+    - { makespan: 0.0, utilization: 0.0, overtime: 1.0, priority: 0.0 }  # 最小加班解
+    - { makespan: 0.0, utilization: 0.0, overtime: 0.0, priority: 1.0 }  # 最高优先级解
+    - { makespan: 0.5, utilization: 0.5, overtime: 0.0, priority: 0.0 }  # 平衡解

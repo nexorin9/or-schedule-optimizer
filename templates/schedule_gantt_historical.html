@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手术室排程甘特图</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .header {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .header h1 {
+            color: #2d3748;
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        .header p {
+            color: #718096;
+            font-size: 14px;
+        }
+        .stats {
+            display: flex;
+            gap: 24px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+        .stat-item {
+            background: #f7fafc;
+            padding: 12px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        .stat-item .label {
+            color: #718096;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-item .value {
+            color: #2d3748;
+            font-size: 20px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .chart-container {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .chart-wrapper {
+            position: relative;
+            height: 500px;
+            margin-top: 20px;
+        }
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #4a5568;
+        }
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+        }
+        .priority-legend {
+            display: flex;
+            gap: 16px;
+            margin-left: 40px;
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
+        }
+        .tooltip-custom {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 1000;
+            max-width: 300px;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .tooltip-custom.visible {
+            display: block;
+        }
+        .tooltip-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+        }
+        .tooltip-label {
+            color: #a0aec0;
+        }
+        .tooltip-value {
+            font-weight: 500;
+            margin-left: 16px;
+        }
+        .tooltip-emergency {
+            background: #e53e3e;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        .tooltip-conflict-section {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tooltip-conflict-header {
+            color: #ffa500;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .tooltip-conflict-item {
+            font-size: 12px;
+            color: #ffd700;
+            margin: 4px 0;
+            padding: 4px;
+            background: rgba(255, 0, 0, 0.15);
+            border-radius: 4px;
+            border-left: 3px solid #ff4500;
+        }
+        .conflict-marker {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 0;
+            height: 0;
+            border-top: 12px solid red;
+            border-left: 12px solid transparent;
+        }
+        .deviation-legend {
+            margin-left: 40px;
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
+        }
+        .actual-legend {
+            margin-left: 40px;
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
+        }
+        .historical-legend {
+            margin-left: 40px;
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
+        }
+        .tooltip-historical-section {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tooltip-historical-header {
+            color: #a0aec0;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .tooltip-historical-item {
+            font-size: 12px;
+            color: #cbd5e0;
+            margin: 4px 0;
+            padding: 4px;
+            background: rgba(128, 128, 128, 0.15);
+            border-radius: 4px;
+            border-left: 3px solid #808080;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>手术室连台排程甘特图</h1>
+            <p>基于 CP-SAT 算法优化的手术室排程结果可视化</p>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="label">手术总数</div>
+                    <div class="value">10</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">手术室数量</div>
+                    <div class="value">3</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">预计完工时间</div>
+                    <div class="value">15:10</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">急诊手术</div>
+                    <div class="value">1</div>
+                </div>
+                
+                
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <div class="chart-wrapper">
+                <canvas id="ganttChart"></canvas>
+            </div>
+            <div class="legend">
+                <span style="color: #4a5568; font-weight: 500;">手术室：</span>
+                
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(54, 162, 235, 0.85)"></div>
+                    <span>1号手术室</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(255, 99, 132, 0.85)"></div>
+                    <span>2号手术室</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(75, 192, 192, 0.85)"></div>
+                    <span>3号手术室</span>
+                </div>
+                <div class="priority-legend">
+                    <span style="color: #4a5568; font-weight: 500;">优先级：</span>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 0, 0, 0.9)"></div>
+                        <span>最高 (急诊)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 127, 0, 0.85)"></div>
+                        <span>高</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 193, 7, 0.85)"></div>
+                        <span>中</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(0, 123, 255, 0.85)"></div>
+                        <span>低</span>
+                    </div>
+                </div>
+                <div class="historical-legend">
+                    <span style="color: #4a5568; font-weight: 500;">历史对比：</span>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: transparent; border: 3px dashed rgba(128, 128, 128, 0.8);"></div>
+                        <span>历史排程 (虚线)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tooltip" class="tooltip-custom"></div>
+
+    <script>
+        const ROOM_COLORS = ['rgba(54, 162, 235, 0.85)', 'rgba(255, 99, 132, 0.85)', 'rgba(75, 192, 192, 0.85)', 'rgba(255, 206, 86, 0.85)', 'rgba(153, 102, 255, 0.85)', 'rgba(255, 159, 64, 0.85)'];
+        const datasets = [{'label': '1号手术室 (计划)', 'data': [{'x': [480, 570], 'y': 'OR001', 'surgery': {'id': 'S001', 'patient_id': 'P001', 'procedure_name': '腹腔镜胆囊切除术', 'start_minutes': 480, 'end_minutes': 570, 'duration': 90, 'start_time_str': '08:00', 'end_time_str': '09:30', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 510, 'end_minutes': 600, 'duration': 90, 'start_time_str': '08:30', 'end_time_str': '10:00', 'room_id': 'OR001', 'actual_duration': 95, 'delay_minutes': 5, 'notes': '腹腔镜胆囊切除术，顺畅'}}}, {'x': [570, 660], 'y': 'OR001', 'surgery': {'id': 'S010', 'patient_id': 'P010', 'procedure_name': '骨折切开复位内固定术', 'start_minutes': 570, 'end_minutes': 660, 'duration': 90, 'start_time_str': '09:30', 'end_time_str': '11:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 720, 'end_minutes': 810, 'duration': 90, 'start_time_str': '12:00', 'end_time_str': '13:30', 'room_id': 'OR003', 'actual_duration': 92, 'delay_minutes': 2, 'notes': '骨折切开复位内固定术'}}}, {'x': [660, 900], 'y': 'OR001', 'surgery': {'id': 'S008', 'patient_id': 'P008', 'procedure_name': '胃癌根治术（远端胃切除）', 'start_minutes': 660, 'end_minutes': 900, 'duration': 240, 'start_time_str': '11:00', 'end_time_str': '15:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 960, 'end_minutes': 1200, 'duration': 240, 'start_time_str': '16:00', 'end_time_str': '20:00', 'room_id': 'OR001', 'actual_duration': 245, 'delay_minutes': 5, 'notes': '胃癌根治术'}}}], 'backgroundColor': 'rgba(54, 162, 235, 0.4)', 'borderColor': 'rgba(54, 162, 235, 0.6)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isPlanned': True}, {'label': '1号手术室 (历史)', 'data': [{'x': [510, 600], 'y': 'OR001', 'surgery': {'id': 'S001', 'patient_id': 'P001', 'procedure_name': '腹腔镜胆囊切除术', 'start_minutes': 480, 'end_minutes': 570, 'duration': 90, 'start_time_str': '08:00', 'end_time_str': '09:30', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 510, 'end_minutes': 600, 'duration': 90, 'start_time_str': '08:30', 'end_time_str': '10:00', 'room_id': 'OR001', 'actual_duration': 95, 'delay_minutes': 5, 'notes': '腹腔镜胆囊切除术，顺畅'}}}, {'x': [720, 810], 'y': 'OR001', 'surgery': {'id': 'S010', 'patient_id': 'P010', 'procedure_name': '骨折切开复位内固定术', 'start_minutes': 570, 'end_minutes': 660, 'duration': 90, 'start_time_str': '09:30', 'end_time_str': '11:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 720, 'end_minutes': 810, 'duration': 90, 'start_time_str': '12:00', 'end_time_str': '13:30', 'room_id': 'OR003', 'actual_duration': 92, 'delay_minutes': 2, 'notes': '骨折切开复位内固定术'}}}, {'x': [960, 1200], 'y': 'OR001', 'surgery': {'id': 'S008', 'patient_id': 'P008', 'procedure_name': '胃癌根治术（远端胃切除）', 'start_minutes': 660, 'end_minutes': 900, 'duration': 240, 'start_time_str': '11:00', 'end_time_str': '15:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 960, 'end_minutes': 1200, 'duration': 240, 'start_time_str': '16:00', 'end_time_str': '20:00', 'room_id': 'OR001', 'actual_duration': 245, 'delay_minutes': 5, 'notes': '胃癌根治术'}}}], 'backgroundColor': 'transparent', 'borderColor': 'rgba(128, 128, 128, 0.8)', 'borderWidth': 3, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isHistorical': True}, {'label': '2号手术室 (计划)', 'data': [{'x': [480, 525], 'y': 'OR002', 'surgery': {'id': 'S006', 'patient_id': 'P006', 'procedure_name': '痔疮PPH术', 'start_minutes': 480, 'end_minutes': 525, 'duration': 45, 'start_time_str': '08:00', 'end_time_str': '08:45', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 6, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 690, 'end_minutes': 735, 'duration': 45, 'start_time_str': '11:30', 'end_time_str': '12:15', 'room_id': 'OR002', 'actual_duration': 48, 'delay_minutes': 3, 'notes': '痔疮PPH术'}}}, {'x': [525, 605], 'y': 'OR002', 'surgery': {'id': 'S007', 'patient_id': 'P007', 'procedure_name': '腹腔镜卵巢囊肿剔除术', 'start_minutes': 525, 'end_minutes': 605, 'duration': 80, 'start_time_str': '08:45', 'end_time_str': '10:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 570, 'end_minutes': 690, 'duration': 120, 'start_time_str': '09:30', 'end_time_str': '11:30', 'room_id': 'OR003', 'actual_duration': 85, 'delay_minutes': 5, 'notes': '腹腔镜卵巢囊肿剔除术'}}}, {'x': [605, 725], 'y': 'OR002', 'surgery': {'id': 'S002', 'patient_id': 'P002', 'procedure_name': '甲状腺全切术', 'start_minutes': 605, 'end_minutes': 725, 'duration': 120, 'start_time_str': '10:05', 'end_time_str': '12:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 630, 'end_minutes': 750, 'duration': 120, 'start_time_str': '10:30', 'end_time_str': '12:30', 'room_id': 'OR001', 'actual_duration': 125, 'delay_minutes': 5, 'notes': '甲状腺全切术'}}}, {'x': [730, 910], 'y': 'OR002', 'surgery': {'id': 'S009', 'patient_id': 'P009', 'procedure_name': '胸腔镜肺叶切除术', 'start_minutes': 730, 'end_minutes': 910, 'duration': 180, 'start_time_str': '12:10', 'end_time_str': '15:10', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 960, 'duration': 180, 'start_time_str': '13:00', 'end_time_str': '16:00', 'room_id': 'OR002', 'actual_duration': 178, 'delay_minutes': -2, 'notes': '胸腔镜肺叶切除术，提前完成'}}}], 'backgroundColor': 'rgba(255, 99, 132, 0.4)', 'borderColor': 'rgba(255, 99, 132, 0.6)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isPlanned': True}, {'label': '2号手术室 (历史)', 'data': [{'x': [690, 735], 'y': 'OR002', 'surgery': {'id': 'S006', 'patient_id': 'P006', 'procedure_name': '痔疮PPH术', 'start_minutes': 480, 'end_minutes': 525, 'duration': 45, 'start_time_str': '08:00', 'end_time_str': '08:45', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 6, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 690, 'end_minutes': 735, 'duration': 45, 'start_time_str': '11:30', 'end_time_str': '12:15', 'room_id': 'OR002', 'actual_duration': 48, 'delay_minutes': 3, 'notes': '痔疮PPH术'}}}, {'x': [570, 690], 'y': 'OR002', 'surgery': {'id': 'S007', 'patient_id': 'P007', 'procedure_name': '腹腔镜卵巢囊肿剔除术', 'start_minutes': 525, 'end_minutes': 605, 'duration': 80, 'start_time_str': '08:45', 'end_time_str': '10:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 570, 'end_minutes': 690, 'duration': 120, 'start_time_str': '09:30', 'end_time_str': '11:30', 'room_id': 'OR003', 'actual_duration': 85, 'delay_minutes': 5, 'notes': '腹腔镜卵巢囊肿剔除术'}}}, {'x': [630, 750], 'y': 'OR002', 'surgery': {'id': 'S002', 'patient_id': 'P002', 'procedure_name': '甲状腺全切术', 'start_minutes': 605, 'end_minutes': 725, 'duration': 120, 'start_time_str': '10:05', 'end_time_str': '12:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 630, 'end_minutes': 750, 'duration': 120, 'start_time_str': '10:30', 'end_time_str': '12:30', 'room_id': 'OR001', 'actual_duration': 125, 'delay_minutes': 5, 'notes': '甲状腺全切术'}}}, {'x': [780, 960], 'y': 'OR002', 'surgery': {'id': 'S009', 'patient_id': 'P009', 'procedure_name': '胸腔镜肺叶切除术', 'start_minutes': 730, 'end_minutes': 910, 'duration': 180, 'start_time_str': '12:10', 'end_time_str': '15:10', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 960, 'duration': 180, 'start_time_str': '13:00', 'end_time_str': '16:00', 'room_id': 'OR002', 'actual_duration': 178, 'delay_minutes': -2, 'notes': '胸腔镜肺叶切除术，提前完成'}}}], 'backgroundColor': 'transparent', 'borderColor': 'rgba(128, 128, 128, 0.8)', 'borderWidth': 3, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isHistorical': True}, {'label': '3号手术室 (计划)', 'data': [{'x': [480, 540], 'y': 'OR003', 'surgery': {'id': 'S004', 'patient_id': 'P004', 'procedure_name': '阑尾炎切除术', 'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 1, 'is_emergency': True, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'actual_duration': 62, 'delay_minutes': 2, 'notes': '阑尾炎切除术（急诊）'}}}, {'x': [540, 720], 'y': 'OR003', 'surgery': {'id': 'S003', 'patient_id': 'P003', 'procedure_name': '结肠癌根治术', 'start_minutes': 540, 'end_minutes': 720, 'duration': 180, 'start_time_str': '09:00', 'end_time_str': '12:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003', 'N004'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 660, 'duration': 180, 'start_time_str': '08:00', 'end_time_str': '11:00', 'room_id': 'OR002', 'actual_duration': 185, 'delay_minutes': 5, 'notes': '结肠癌根治术'}}}, {'x': [720, 870], 'y': 'OR003', 'surgery': {'id': 'S005', 'patient_id': 'P005', 'procedure_name': '乳腺改良根治术', 'start_minutes': 720, 'end_minutes': 870, 'duration': 150, 'start_time_str': '12:00', 'end_time_str': '14:30', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 930, 'duration': 150, 'start_time_str': '13:00', 'end_time_str': '15:30', 'room_id': 'OR001', 'actual_duration': 152, 'delay_minutes': 2, 'notes': '乳腺改良根治术'}}}], 'backgroundColor': 'rgba(75, 192, 192, 0.4)', 'borderColor': 'rgba(75, 192, 192, 0.6)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isPlanned': True}, {'label': '3号手术室 (历史)', 'data': [{'x': [480, 540], 'y': 'OR003', 'surgery': {'id': 'S004', 'patient_id': 'P004', 'procedure_name': '阑尾炎切除术', 'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 1, 'is_emergency': True, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'actual_duration': 62, 'delay_minutes': 2, 'notes': '阑尾炎切除术（急诊）'}}}, {'x': [480, 660], 'y': 'OR003', 'surgery': {'id': 'S003', 'patient_id': 'P003', 'procedure_name': '结肠癌根治术', 'start_minutes': 540, 'end_minutes': 720, 'duration': 180, 'start_time_str': '09:00', 'end_time_str': '12:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003', 'N004'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 660, 'duration': 180, 'start_time_str': '08:00', 'end_time_str': '11:00', 'room_id': 'OR002', 'actual_duration': 185, 'delay_minutes': 5, 'notes': '结肠癌根治术'}}}, {'x': [780, 930], 'y': 'OR003', 'surgery': {'id': 'S005', 'patient_id': 'P005', 'procedure_name': '乳腺改良根治术', 'start_minutes': 720, 'end_minutes': 870, 'duration': 150, 'start_time_str': '12:00', 'end_time_str': '14:30', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 930, 'duration': 150, 'start_time_str': '13:00', 'end_time_str': '15:30', 'room_id': 'OR001', 'actual_duration': 152, 'delay_minutes': 2, 'notes': '乳腺改良根治术'}}}], 'backgroundColor': 'transparent', 'borderColor': 'rgba(128, 128, 128, 0.8)', 'borderWidth': 3, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': False, 'isHistorical': True}];
+        const allSurgeries = [{'id': 'S001', 'patient_id': 'P001', 'procedure_name': '腹腔镜胆囊切除术', 'start_minutes': 480, 'end_minutes': 570, 'duration': 90, 'start_time_str': '08:00', 'end_time_str': '09:30', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 510, 'end_minutes': 600, 'duration': 90, 'start_time_str': '08:30', 'end_time_str': '10:00', 'room_id': 'OR001', 'actual_duration': 95, 'delay_minutes': 5, 'notes': '腹腔镜胆囊切除术，顺畅'}}, {'id': 'S010', 'patient_id': 'P010', 'procedure_name': '骨折切开复位内固定术', 'start_minutes': 570, 'end_minutes': 660, 'duration': 90, 'start_time_str': '09:30', 'end_time_str': '11:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 720, 'end_minutes': 810, 'duration': 90, 'start_time_str': '12:00', 'end_time_str': '13:30', 'room_id': 'OR003', 'actual_duration': 92, 'delay_minutes': 2, 'notes': '骨折切开复位内固定术'}}, {'id': 'S008', 'patient_id': 'P008', 'procedure_name': '胃癌根治术（远端胃切除）', 'start_minutes': 660, 'end_minutes': 900, 'duration': 240, 'start_time_str': '11:00', 'end_time_str': '15:00', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 960, 'end_minutes': 1200, 'duration': 240, 'start_time_str': '16:00', 'end_time_str': '20:00', 'room_id': 'OR001', 'actual_duration': 245, 'delay_minutes': 5, 'notes': '胃癌根治术'}}, {'id': 'S006', 'patient_id': 'P006', 'procedure_name': '痔疮PPH术', 'start_minutes': 480, 'end_minutes': 525, 'duration': 45, 'start_time_str': '08:00', 'end_time_str': '08:45', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 6, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 690, 'end_minutes': 735, 'duration': 45, 'start_time_str': '11:30', 'end_time_str': '12:15', 'room_id': 'OR002', 'actual_duration': 48, 'delay_minutes': 3, 'notes': '痔疮PPH术'}}, {'id': 'S007', 'patient_id': 'P007', 'procedure_name': '腹腔镜卵巢囊肿剔除术', 'start_minutes': 525, 'end_minutes': 605, 'duration': 80, 'start_time_str': '08:45', 'end_time_str': '10:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 570, 'end_minutes': 690, 'duration': 120, 'start_time_str': '09:30', 'end_time_str': '11:30', 'room_id': 'OR003', 'actual_duration': 85, 'delay_minutes': 5, 'notes': '腹腔镜卵巢囊肿剔除术'}}, {'id': 'S002', 'patient_id': 'P002', 'procedure_name': '甲状腺全切术', 'start_minutes': 605, 'end_minutes': 725, 'duration': 120, 'start_time_str': '10:05', 'end_time_str': '12:05', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 630, 'end_minutes': 750, 'duration': 120, 'start_time_str': '10:30', 'end_time_str': '12:30', 'room_id': 'OR001', 'actual_duration': 125, 'delay_minutes': 5, 'notes': '甲状腺全切术'}}, {'id': 'S009', 'patient_id': 'P009', 'procedure_name': '胸腔镜肺叶切除术', 'start_minutes': 730, 'end_minutes': 910, 'duration': 180, 'start_time_str': '12:10', 'end_time_str': '15:10', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 960, 'duration': 180, 'start_time_str': '13:00', 'end_time_str': '16:00', 'room_id': 'OR002', 'actual_duration': 178, 'delay_minutes': -2, 'notes': '胸腔镜肺叶切除术，提前完成'}}, {'id': 'S004', 'patient_id': 'P004', 'procedure_name': '阑尾炎切除术', 'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 1, 'is_emergency': True, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'actual_duration': 62, 'delay_minutes': 2, 'notes': '阑尾炎切除术（急诊）'}}, {'id': 'S003', 'patient_id': 'P003', 'procedure_name': '结肠癌根治术', 'start_minutes': 540, 'end_minutes': 720, 'duration': 180, 'start_time_str': '09:00', 'end_time_str': '12:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003', 'N004'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 480, 'end_minutes': 660, 'duration': 180, 'start_time_str': '08:00', 'end_time_str': '11:00', 'room_id': 'OR002', 'actual_duration': 185, 'delay_minutes': 5, 'notes': '结肠癌根治术'}}, {'id': 'S005', 'patient_id': 'P005', 'procedure_name': '乳腺改良根治术', 'start_minutes': 720, 'end_minutes': 870, 'duration': 150, 'start_time_str': '12:00', 'end_time_str': '14:30', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': '', 'has_actual': False, 'actual': None, 'has_historical': True, 'historical': {'start_minutes': 780, 'end_minutes': 930, 'duration': 150, 'start_time_str': '13:00', 'end_time_str': '15:30', 'room_id': 'OR001', 'actual_duration': 152, 'delay_minutes': 2, 'notes': '乳腺改良根治术'}}];
+
+        // 检查是否有实际数据
+        const hasActualData = datasets.some(ds => ds.isActual);
+
+        // 构建 Chart.js 数据
+        const chartDatasets = datasets.map((ds, idx) => {
+            const color = ROOM_COLORS[idx % ROOM_COLORS.length];
+            const barData = ds.data.filter(d => d.surgery !== null).map(d => {
+                // x 可以是 [start, end] 数组或单个值
+                const xVal = d.x;
+                const startMin = Array.isArray(xVal) ? xVal[0] : xVal;
+                const endMin = Array.isArray(xVal) ? xVal[1] : xVal + (d.surgery ? d.surgery.duration : 0);
+                const duration = endMin - startMin;
+                return {
+                    x: startMin,
+                    w: duration,
+                    xEnd: endMin,
+                    y: d.y || ds.label,
+                    surgery: d.surgery
+                };
+            });
+
+            // 添加空数据条目用于显示 Y 轴标签
+            if (barData.length === 0) {
+                barData.push({
+                    x: 0,
+                    w: 0,
+                    xEnd: 0,
+                    y: ds.label,
+                    surgery: null
+                });
+            }
+
+            return {
+                label: ds.label,
+                data: barData,
+                backgroundColor: ds.backgroundColor || color,
+                borderColor: ds.borderColor || color.replace('0.85', '1'),
+                borderWidth: 2,
+                borderRadius: 6,
+                barPercentage: 0.5,
+                isPlanned: ds.isPlanned || false,
+                isActual: ds.isActual || false,
+            };
+        });
+
+        // 获取 Y 轴标签（手术室名称，去除 (计划)/(实际) 后缀）
+        const roomLabels = [...new Set(datasets.map(ds => ds.label.replace(' (计划)', '').replace(' (实际)', '')))];
+
+        const ctx = document.getElementById('ganttChart').getContext('2d');
+
+        // 格式化 X 轴时间
+        const tickCallback = (value) => {
+            const hours = Math.floor(value / 60);
+            const mins = value % 60;
+            return hours + ':' + (mins < 10 ? '0' : '') + mins;
+        };
+
+        const chart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: roomLabels,
+                datasets: chartDatasets
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        enabled: false,
+                        external: function(context) {
+                            const tooltipEl = document.getElementById('tooltip');
+
+                            context.chart.canvas.addEventListener('mousemove', (e) => {
+                                const elements = context.chart.getElementsAtEventForMode(e, 'point', {intersect: true}, false);
+                                if (elements.length > 0) {
+                                    const element = elements[0];
+                                    const datasetIndex = element.datasetIndex;
+                                    const dataIndex = element.dataIndex;
+                                    const surgery = chartDatasets[datasetIndex].data[dataIndex].surgery;
+
+                                    if (surgery) {
+                                        // 判断是计划条还是实际条
+                                        const isPlannedBar = chartDatasets[datasetIndex] && chartDatasets[datasetIndex].isPlanned;
+                                        const isActualBar = chartDatasets[datasetIndex] && chartDatasets[datasetIndex].isActual;
+
+                                        let tooltipContent = `
+                                            <div class="tooltip-title">
+                                                ${surgery.procedure_name}
+                                                ${surgery.is_emergency ? '<span class="tooltip-emergency">急诊</span>' : ''}
+                                                ${isPlannedBar ? '<span style="background: #667eea; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 8px;">计划</span>' : ''}
+                                                ${isActualBar ? '<span style="background: #48bb78; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 8px;">实际</span>' : ''}
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">患者ID：</span>
+                                                <span class="tooltip-value">${surgery.patient_id}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">手术ID：</span>
+                                                <span class="tooltip-value">${surgery.id}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">手术室：</span>
+                                                <span class="tooltip-value">${surgery.room_name}</span>
+                                            </div>`;
+
+                                        // 如果有实际数据，显示实际vs计划对比
+                                        if (surgery.has_actual && surgery.actual) {
+                                            const actual = surgery.actual;
+                                            tooltipContent += `
+                                            <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2);">
+                                                <div style="color: #a0aec0; font-size: 11px; margin-bottom: 6px;">实际 vs 计划对比</div>
+                                                <div class="tooltip-row">
+                                                    <span class="tooltip-label">计划时间：</span>
+                                                    <span class="tooltip-value">${surgery.start_time_str} - ${surgery.end_time_str}</span>
+                                                </div>
+                                                <div class="tooltip-row">
+                                                    <span class="tooltip-label">实际时间：</span>
+                                                    <span class="tooltip-value">${actual.actual_start_str} - ${actual.actual_end_str}</span>
+                                                </div>
+                                                <div class="tooltip-row">
+                                                    <span class="tooltip-label">偏差：</span>
+                                                    <span class="tooltip-value" style="color: ${actual.is_delayed ? '#fc8181' : actual.is_early ? '#68d391' : '#fff'}">${actual.deviation_str}</span>
+                                                </div>
+                                            </div>`;
+                                        } else {
+                                            // 没有实际数据，显示计划时间
+                                            tooltipContent += `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">开始时间：</span>
+                                                <span class="tooltip-value">${surgery.start_time_str}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">结束时间：</span>
+                                                <span class="tooltip-value">${surgery.end_time_str}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">持续时间：</span>
+                                                <span class="tooltip-value">${surgery.duration} 分钟</span>
+                                            </div>`;
+                                        }
+
+                                        tooltipContent += `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">优先级：</span>
+                                                <span class="tooltip-value">${surgery.priority === 1 ? '最高' : surgery.priority}</span>
+                                            </div>
+                                            ${surgery.assigned_nurses && surgery.assigned_nurses.length > 0 ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">分配护士：</span>
+                                                <span class="tooltip-value">${surgery.assigned_nurses.join(', ')}</span>
+                                            </div>` : ''}
+                                            ${surgery.assigned_anesthesiologist ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">麻醉师：</span>
+                                                <span class="tooltip-value">${surgery.assigned_anesthesiologist}</span>
+                                            </div>` : ''}
+                                            ${surgery.assigned_instruments && surgery.assigned_instruments.length > 0 ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">使用器械：</span>
+                                                <span class="tooltip-value">${surgery.assigned_instruments.join(', ')}</span>
+                                            </div>` : ''}
+                                            ${surgery.has_conflict ? surgery.conflict_html : ''}
+                                        `;
+                                        tooltipEl.innerHTML = tooltipContent;
+                                        tooltipEl.classList.add('visible');
+
+                                        const rect = context.chart.canvas.getBoundingClientRect();
+                                        tooltipEl.style.left = (e.clientX - rect.left + 10) + 'px';
+                                        tooltipEl.style.top = (e.clientY - rect.top - 10) + 'px';
+                                    }
+                            });
+
+                            context.chart.canvas.addEventListener('mouseout', () => {
+                                tooltipEl.classList.remove('visible');
+                            });
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'top',
+                        min: 0,
+                        max: 970,
+                        title: {
+                            display: true,
+                            text: '时间',
+                            color: '#4a5568',
+                            font: { size: 13, weight: '500' }
+                        },
+                        ticks: {
+                            callback: tickCallback,
+                            color: '#718096',
+                            font: { size: 11 }
+                        },
+                        grid: {
+                            color: '#e2e8f0'
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: '手术室',
+                            color: '#4a5568',
+                            font: { size: 13, weight: '500' }
+                        },
+                        ticks: {
+                            color: '#4a5568',
+                            font: { size: 12, weight: '500' }
+                        },
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

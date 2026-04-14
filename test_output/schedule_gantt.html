@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手术室排程甘特图</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .header {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .header h1 {
+            color: #2d3748;
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        .header p {
+            color: #718096;
+            font-size: 14px;
+        }
+        .stats {
+            display: flex;
+            gap: 24px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+        .stat-item {
+            background: #f7fafc;
+            padding: 12px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        .stat-item .label {
+            color: #718096;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-item .value {
+            color: #2d3748;
+            font-size: 20px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        .chart-container {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .chart-wrapper {
+            position: relative;
+            height: 500px;
+            margin-top: 20px;
+        }
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #4a5568;
+        }
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 4px;
+        }
+        .priority-legend {
+            display: flex;
+            gap: 16px;
+            margin-left: 40px;
+            padding-left: 20px;
+            border-left: 1px solid #e2e8f0;
+        }
+        .tooltip-custom {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 1000;
+            max-width: 300px;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .tooltip-custom.visible {
+            display: block;
+        }
+        .tooltip-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+        }
+        .tooltip-label {
+            color: #a0aec0;
+        }
+        .tooltip-value {
+            font-weight: 500;
+            margin-left: 16px;
+        }
+        .tooltip-emergency {
+            background: #e53e3e;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        .tooltip-conflict-section {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tooltip-conflict-header {
+            color: #ffa500;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .tooltip-conflict-item {
+            font-size: 12px;
+            color: #ffd700;
+            margin: 4px 0;
+            padding: 4px;
+            background: rgba(255, 0, 0, 0.15);
+            border-radius: 4px;
+            border-left: 3px solid #ff4500;
+        }
+        .conflict-marker {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 0;
+            height: 0;
+            border-top: 12px solid red;
+            border-left: 12px solid transparent;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>手术室连台排程甘特图</h1>
+            <p>基于 CP-SAT 算法优化的手术室排程结果可视化</p>
+            <div class="stats">
+                <div class="stat-item">
+                    <div class="label">手术总数</div>
+                    <div class="value">10</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">手术室数量</div>
+                    <div class="value">3</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">预计完工时间</div>
+                    <div class="value">15:10</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">急诊手术</div>
+                    <div class="value">1</div>
+                </div>
+                
+                <div class="stat-item" style="border-left-color: #e53e3e;">
+                    <div class="label" style="color: #e53e3e;">冲突预警</div>
+                    <div class="value" style="color: #e53e3e;">13 错误, 1 警告</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <div class="chart-wrapper">
+                <canvas id="ganttChart"></canvas>
+            </div>
+            <div class="legend">
+                <span style="color: #4a5568; font-weight: 500;">手术室：</span>
+                
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(54, 162, 235, 0.85)"></div>
+                    <span>1号手术室</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(255, 99, 132, 0.85)"></div>
+                    <span>2号手术室</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(75, 192, 192, 0.85)"></div>
+                    <span>3号手术室</span>
+                </div>
+                <div class="priority-legend">
+                    <span style="color: #4a5568; font-weight: 500;">优先级：</span>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 0, 0, 0.9)"></div>
+                        <span>最高 (急诊)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 127, 0, 0.85)"></div>
+                        <span>高</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 193, 7, 0.85)"></div>
+                        <span>中</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(0, 123, 255, 0.85)"></div>
+                        <span>低</span>
+                    </div>
+                </div>
+                
+                <div class="conflict-legend" style="margin-left: 40px; padding-left: 20px; border-left: 1px solid #e2e8f0;">
+                    <span style="color: #4a5568; font-weight: 500;">冲突标记：</span>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 0, 0, 0.9); border: 2px solid red;"></div>
+                        <span>错误 (红色边框)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: rgba(255, 165, 0, 0.85); border: 2px solid orange;"></div>
+                        <span>警告 (橙色边框)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tooltip" class="tooltip-custom"></div>
+
+    <script>
+        const ROOM_COLORS = ['rgba(54, 162, 235, 0.85)', 'rgba(255, 99, 132, 0.85)', 'rgba(75, 192, 192, 0.85)', 'rgba(255, 206, 86, 0.85)', 'rgba(153, 102, 255, 0.85)', 'rgba(255, 159, 64, 0.85)'];
+        const datasets = [{'label': '1号手术室', 'data': [{'x': [480, 525], 'y': 'OR001', 'surgery': {'id': 'S006', 'patient_id': 'P006', 'procedure_name': '痔疮PPH术', 'start_minutes': 480, 'end_minutes': 525, 'duration': 45, 'start_time_str': '08:00', 'end_time_str': '08:45', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 6, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': ''}}, {'x': [525, 605], 'y': 'OR001', 'surgery': {'id': 'S007', 'patient_id': 'P007', 'procedure_name': '腹腔镜卵巢囊肿剔除术', 'start_minutes': 525, 'end_minutes': 605, 'duration': 80, 'start_time_str': '08:45', 'end_time_str': '10:05', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 35}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 65}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟</div></div>'}}, {'x': [605, 725], 'y': 'OR001', 'surgery': {'id': 'S002', 'patient_id': 'P002', 'procedure_name': '甲状腺全切术', 'start_minutes': 605, 'end_minutes': 725, 'duration': 120, 'start_time_str': '10:05', 'end_time_str': '12:05', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': ['N002', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 115}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S010', 'surgery_1_start': '2026-04-14T09:30:00', 'surgery_1_end': '2026-04-14T11:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 55}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 5}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟</div></div>'}}, {'x': [730, 910], 'y': 'OR001', 'surgery': {'id': 'S009', 'patient_id': 'P009', 'procedure_name': '胸腔镜肺叶切除术', 'start_minutes': 730, 'end_minutes': 910, 'duration': 180, 'start_time_str': '12:10', 'end_time_str': '15:10', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': ['N001', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S009', 'surgery_2_start': '2026-04-14T12:10:00', 'surgery_2_end': '2026-04-14T15:10:00', 'overlap_minutes': 170}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟</div></div>'}}], 'backgroundColor': 'rgba(54, 162, 235, 0.85)', 'borderColor': 'rgba(54, 162, 235, 1)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': True}, {'label': '2号手术室', 'data': [{'x': [480, 570], 'y': 'OR002', 'surgery': {'id': 'S001', 'patient_id': 'P001', 'procedure_name': '腹腔镜胆囊切除术', 'start_minutes': 480, 'end_minutes': 570, 'duration': 90, 'start_time_str': '08:00', 'end_time_str': '09:30', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': ['N004', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S001', 'surgery_1_start': '2026-04-14T08:00:00', 'surgery_1_end': '2026-04-14T09:30:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 30}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟</div></div>'}}, {'x': [570, 660], 'y': 'OR002', 'surgery': {'id': 'S010', 'patient_id': 'P010', 'procedure_name': '骨折切开复位内固定术', 'start_minutes': 570, 'end_minutes': 660, 'duration': 90, 'start_time_str': '09:30', 'end_time_str': '11:00', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': ['N001', 'N002'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 35}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S010', 'surgery_1_start': '2026-04-14T09:30:00', 'surgery_1_end': '2026-04-14T11:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 55}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 90}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟</div></div>'}}, {'x': [660, 900], 'y': 'OR002', 'surgery': {'id': 'S008', 'patient_id': 'P008', 'procedure_name': '胃癌根治术（远端胃切除）', 'start_minutes': 660, 'end_minutes': 900, 'duration': 240, 'start_time_str': '11:00', 'end_time_str': '15:00', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N001', 'N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S009', 'surgery_2_start': '2026-04-14T12:10:00', 'surgery_2_end': '2026-04-14T15:10:00', 'overlap_minutes': 170}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div></div>'}}], 'backgroundColor': 'rgba(255, 99, 132, 0.85)', 'borderColor': 'rgba(255, 99, 132, 1)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': True}, {'label': '3号手术室', 'data': [{'x': [480, 540], 'y': 'OR003', 'surgery': {'id': 'S004', 'patient_id': 'P004', 'procedure_name': '阑尾炎切除术', 'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 1, 'is_emergency': True, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 165, 0, 0.85)', 'conflicts': [{'type': 'priority_violation', 'severity': 'warning', 'message': '急诊手术 阑尾炎切除术 之后仍有 7 台非急诊手术待执行', 'details': {'emergency': True, 'scheduled_start': '08:00:00', 'later_non_emergency_count': 7}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">⚠️ [priority_violation] 急诊手术 阑尾炎切除术 之后仍有 7 台非急诊手术待执行</div></div>'}}, {'x': [540, 720], 'y': 'OR003', 'surgery': {'id': 'S003', 'patient_id': 'P003', 'procedure_name': '结肠癌根治术', 'start_minutes': 540, 'end_minutes': 720, 'duration': 180, 'start_time_str': '09:00', 'end_time_str': '12:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N001', 'N003', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S001', 'surgery_1_start': '2026-04-14T08:00:00', 'surgery_1_end': '2026-04-14T09:30:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 30}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 115}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 90}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div></div>'}}, {'x': [720, 870], 'y': 'OR003', 'surgery': {'id': 'S005', 'patient_id': 'P005', 'procedure_name': '乳腺改良根治术', 'start_minutes': 720, 'end_minutes': 870, 'duration': 150, 'start_time_str': '12:00', 'end_time_str': '14:30', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 5}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div></div>'}}], 'backgroundColor': 'rgba(75, 192, 192, 0.85)', 'borderColor': 'rgba(75, 192, 192, 1)', 'borderWidth': 2, 'borderRadius': 4, 'barPercentage': 0.5, 'hasConflicts': True}];
+        const allSurgeries = [{'id': 'S006', 'patient_id': 'P006', 'procedure_name': '痔疮PPH术', 'start_minutes': 480, 'end_minutes': 525, 'duration': 45, 'start_time_str': '08:00', 'end_time_str': '08:45', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 6, 'is_emergency': False, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': False, 'conflict_color': '', 'conflicts': [], 'conflict_html': ''}, {'id': 'S007', 'patient_id': 'P007', 'procedure_name': '腹腔镜卵巢囊肿剔除术', 'start_minutes': 525, 'end_minutes': 605, 'duration': 80, 'start_time_str': '08:45', 'end_time_str': '10:05', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 35}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 65}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟</div></div>'}, {'id': 'S002', 'patient_id': 'P002', 'procedure_name': '甲状腺全切术', 'start_minutes': 605, 'end_minutes': 725, 'duration': 120, 'start_time_str': '10:05', 'end_time_str': '12:05', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 5, 'is_emergency': False, 'assigned_nurses': ['N002', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 115}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S010', 'surgery_1_start': '2026-04-14T09:30:00', 'surgery_1_end': '2026-04-14T11:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 55}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 5}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟</div></div>'}, {'id': 'S009', 'patient_id': 'P009', 'procedure_name': '胸腔镜肺叶切除术', 'start_minutes': 730, 'end_minutes': 910, 'duration': 180, 'start_time_str': '12:10', 'end_time_str': '15:10', 'room_id': 'OR001', 'room_name': '1号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': ['N001', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S009', 'surgery_2_start': '2026-04-14T12:10:00', 'surgery_2_end': '2026-04-14T15:10:00', 'overlap_minutes': 170}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟</div></div>'}, {'id': 'S001', 'patient_id': 'P001', 'procedure_name': '腹腔镜胆囊切除术', 'start_minutes': 480, 'end_minutes': 570, 'duration': 90, 'start_time_str': '08:00', 'end_time_str': '09:30', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 3, 'is_emergency': False, 'assigned_nurses': ['N004', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S001', 'surgery_1_start': '2026-04-14T08:00:00', 'surgery_1_end': '2026-04-14T09:30:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 30}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟</div></div>'}, {'id': 'S010', 'patient_id': 'P010', 'procedure_name': '骨折切开复位内固定术', 'start_minutes': 570, 'end_minutes': 660, 'duration': 90, 'start_time_str': '09:30', 'end_time_str': '11:00', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': ['N001', 'N002'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 35}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S010', 'surgery_1_start': '2026-04-14T09:30:00', 'surgery_1_end': '2026-04-14T11:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 55}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 90}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S007 和 S010 时间重叠 35 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S010 和 S002 时间重叠 55 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟</div></div>'}, {'id': 'S008', 'patient_id': 'P008', 'procedure_name': '胃癌根治术（远端胃切除）', 'start_minutes': 660, 'end_minutes': 900, 'duration': 240, 'start_time_str': '11:00', 'end_time_str': '15:00', 'room_id': 'OR002', 'room_name': '2号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N001', 'N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S009', 'surgery_2_start': '2026-04-14T12:10:00', 'surgery_2_end': '2026-04-14T15:10:00', 'overlap_minutes': 170}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S008 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S008 和 S009 时间重叠 170 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div></div>'}, {'id': 'S004', 'patient_id': 'P004', 'procedure_name': '阑尾炎切除术', 'start_minutes': 480, 'end_minutes': 540, 'duration': 60, 'start_time_str': '08:00', 'end_time_str': '09:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 1, 'is_emergency': True, 'assigned_nurses': [], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 165, 0, 0.85)', 'conflicts': [{'type': 'priority_violation', 'severity': 'warning', 'message': '急诊手术 阑尾炎切除术 之后仍有 7 台非急诊手术待执行', 'details': {'emergency': True, 'scheduled_start': '08:00:00', 'later_non_emergency_count': 7}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">⚠️ [priority_violation] 急诊手术 阑尾炎切除术 之后仍有 7 台非急诊手术待执行</div></div>'}, {'id': 'S003', 'patient_id': 'P003', 'procedure_name': '结肠癌根治术', 'start_minutes': 540, 'end_minutes': 720, 'duration': 180, 'start_time_str': '09:00', 'end_time_str': '12:00', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 2, 'is_emergency': False, 'assigned_nurses': ['N001', 'N003', 'N005'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S001', 'surgery_1_start': '2026-04-14T08:00:00', 'surgery_1_end': '2026-04-14T09:30:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 30}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟', 'details': {'resource_id': 'N005', 'resource_type': 'nurse', 'resource_name': '陈静', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S002', 'surgery_2_start': '2026-04-14T10:05:00', 'surgery_2_end': '2026-04-14T12:05:00', 'overlap_minutes': 115}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S010', 'surgery_2_start': '2026-04-14T09:30:00', 'surgery_2_end': '2026-04-14T11:00:00', 'overlap_minutes': 90}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N001', 'resource_type': 'nurse', 'resource_name': '张丽华', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S007', 'surgery_1_start': '2026-04-14T08:45:00', 'surgery_1_end': '2026-04-14T10:05:00', 'surgery_2': 'S003', 'surgery_2_start': '2026-04-14T09:00:00', 'surgery_2_end': '2026-04-14T12:00:00', 'overlap_minutes': 65}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S003', 'surgery_1_start': '2026-04-14T09:00:00', 'surgery_1_end': '2026-04-14T12:00:00', 'surgery_2': 'S008', 'surgery_2_start': '2026-04-14T11:00:00', 'surgery_2_end': '2026-04-14T15:00:00', 'overlap_minutes': 60}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S001 和 S003 时间重叠 30 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 陈静 时间冲突: 手术 S003 和 S002 时间重叠 115 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S010 时间重叠 90 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 张丽华 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S007 和 S003 时间重叠 65 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S003 和 S008 时间重叠 60 分钟</div></div>'}, {'id': 'S005', 'patient_id': 'P005', 'procedure_name': '乳腺改良根治术', 'start_minutes': 720, 'end_minutes': 870, 'duration': 150, 'start_time_str': '12:00', 'end_time_str': '14:30', 'room_id': 'OR003', 'room_name': '3号手术室', 'priority': 4, 'is_emergency': False, 'assigned_nurses': ['N002', 'N003'], 'assigned_anesthesiologist': None, 'assigned_instruments': [], 'makespan': 910, 'has_conflict': True, 'conflict_color': 'rgba(255, 0, 0, 0.9)', 'conflicts': [{'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S002', 'surgery_1_start': '2026-04-14T10:05:00', 'surgery_1_end': '2026-04-14T12:05:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 5}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N002', 'resource_type': 'nurse', 'resource_name': '李晓燕', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}, {'type': 'resource_conflict', 'severity': 'error', 'message': 'Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟', 'details': {'resource_id': 'N003', 'resource_type': 'nurse', 'resource_name': '王秀英', 'surgery_1': 'S008', 'surgery_1_start': '2026-04-14T11:00:00', 'surgery_1_end': '2026-04-14T15:00:00', 'surgery_2': 'S005', 'surgery_2_start': '2026-04-14T12:00:00', 'surgery_2_end': '2026-04-14T14:30:00', 'overlap_minutes': 150}}], 'conflict_html': '<div class=\"tooltip-conflict-section\"><div class=\"tooltip-conflict-header\">⚠️ 冲突预警</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S002 和 S005 时间重叠 5 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 李晓燕 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div><div class=\"tooltip-conflict-item\">❌ [resource_conflict] Nurse 王秀英 时间冲突: 手术 S008 和 S005 时间重叠 150 分钟</div></div>'}];
+
+        // 构建 Chart.js 数据
+        const chartDatasets = datasets.map((ds, idx) => {
+            const color = ROOM_COLORS[idx % ROOM_COLORS.length];
+            const barData = ds.data.filter(d => d.surgery !== null).map(d => ({
+                x: d.surgery.start_minutes,
+                y: ds.label,
+                w: d.surgery.duration,
+                surgery: d.surgery
+            }));
+
+            // 添加空数据条目用于显示 Y 轴标签
+            if (barData.length === 0) {
+                barData.push({
+                    x: 0,
+                    y: ds.label,
+                    w: 0,
+                    surgery: null
+                });
+            }
+
+            return {
+                label: ds.label,
+                data: barData,
+                backgroundColor: color,
+                borderColor: color.replace('0.85', '1'),
+                borderWidth: 2,
+                borderRadius: 6,
+                barPercentage: 0.5,
+            };
+        });
+
+        // 获取 Y 轴标签（手术室名称）
+        const roomLabels = [...new Set(datasets.map(ds => ds.label))];
+
+        const ctx = document.getElementById('ganttChart').getContext('2d');
+
+        // 格式化 X 轴时间
+        const tickCallback = (value) => {
+            const hours = Math.floor(value / 60);
+            const mins = value % 60;
+            return hours + ':' + (mins < 10 ? '0' : '') + mins;
+        };
+
+        const chart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: roomLabels,
+                datasets: chartDatasets
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        enabled: false,
+                        external: function(context) {
+                            const tooltipEl = document.getElementById('tooltip');
+
+                            context.chart.canvas.addEventListener('mousemove', (e) => {
+                                const elements = context.chart.getElementsAtEventForMode(e, 'point', {intersect: true}, false);
+                                if (elements.length > 0) {
+                                    const element = elements[0];
+                                    const datasetIndex = element.datasetIndex;
+                                    const dataIndex = element.dataIndex;
+                                    const surgery = chartDatasets[datasetIndex].data[dataIndex].surgery;
+
+                                    if (surgery) {
+                                        let tooltipContent = `
+                                            <div class="tooltip-title">
+                                                ${surgery.procedure_name}
+                                                ${surgery.is_emergency ? '<span class="tooltip-emergency">急诊</span>' : ''}
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">患者ID：</span>
+                                                <span class="tooltip-value">${surgery.patient_id}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">手术ID：</span>
+                                                <span class="tooltip-value">${surgery.id}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">开始时间：</span>
+                                                <span class="tooltip-value">${surgery.start_time_str}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">结束时间：</span>
+                                                <span class="tooltip-value">${surgery.end_time_str}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">持续时间：</span>
+                                                <span class="tooltip-value">${surgery.duration} 分钟</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">手术室：</span>
+                                                <span class="tooltip-value">${surgery.room_name}</span>
+                                            </div>
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">优先级：</span>
+                                                <span class="tooltip-value">${surgery.priority === 1 ? '最高' : surgery.priority}</span>
+                                            </div>
+                                            ${surgery.assigned_nurses.length > 0 ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">分配护士：</span>
+                                                <span class="tooltip-value">${surgery.assigned_nurses.join(', ')}</span>
+                                            </div>` : ''}
+                                            ${surgery.assigned_anesthesiologist ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">麻醉师：</span>
+                                                <span class="tooltip-value">${surgery.assigned_anesthesiologist}</span>
+                                            </div>` : ''}
+                                            ${surgery.assigned_instruments.length > 0 ? `
+                                            <div class="tooltip-row">
+                                                <span class="tooltip-label">使用器械：</span>
+                                                <span class="tooltip-value">${surgery.assigned_instruments.join(', ')}</span>
+                                            </div>` : ''}
+                                            ${surgery.has_conflict ? surgery.conflict_html : ''}
+                                        `;
+                                        tooltipEl.innerHTML = tooltipContent;
+                                        tooltipEl.classList.add('visible');
+
+                                        const rect = context.chart.canvas.getBoundingClientRect();
+                                        tooltipEl.style.left = (e.clientX - rect.left + 10) + 'px';
+                                        tooltipEl.style.top = (e.clientY - rect.top - 10) + 'px';
+                                    }
+                            });
+
+                            context.chart.canvas.addEventListener('mouseout', () => {
+                                tooltipEl.classList.remove('visible');
+                            });
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'top',
+                        min: 0,
+                        max: 970,
+                        title: {
+                            display: true,
+                            text: '时间',
+                            color: '#4a5568',
+                            font: { size: 13, weight: '500' }
+                        },
+                        ticks: {
+                            callback: tickCallback,
+                            color: '#718096',
+                            font: { size: 11 }
+                        },
+                        grid: {
+                            color: '#e2e8f0'
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: '手术室',
+                            color: '#4a5568',
+                            font: { size: 13, weight: '500' }
+                        },
+                        ticks: {
+                            color: '#4a5568',
+                            font: { size: 12, weight: '500' }
+                        },
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

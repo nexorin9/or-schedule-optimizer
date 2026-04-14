@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手术室排程甘特图 - D3.js</title>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            color: #fff;
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #a0a0a0;
+            font-size: 14px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 24px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px 20px;
+            border-radius: 8px;
+            border-left: 4px solid #4facfe;
+        }
+
+        .stat-item .label {
+            color: #808080;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-item .value {
+            color: #fff;
+            font-size: 20px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .chart-wrapper {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .svg-container {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: visible;
+        }
+
+        #gantt-svg {
+            display: block;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(30, 30, 50, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 12px 16px;
+            font-size: 13px;
+            color: #fff;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            max-width: 300px;
+            z-index: 1000;
+        }
+
+        .tooltip.visible {
+            opacity: 1;
+        }
+
+        .tooltip-title {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #4facfe;
+        }
+
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+            gap: 16px;
+        }
+
+        .tooltip-label {
+            color: #808080;
+        }
+
+        .tooltip-value {
+            color: #fff;
+            text-align: right;
+        }
+
+        .legend {
+            display: flex;
+            gap: 24px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .legend-section {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .legend-section-title {
+            font-size: 12px;
+            color: #808080;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .legend-items {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 14px;
+            border-radius: 3px;
+        }
+
+        .priority-legend .legend-color {
+            height: 14px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-top: 16px;
+            flex-wrap: wrap;
+        }
+
+        .control-btn {
+            background: rgba(79, 172, 254, 0.2);
+            border: 1px solid rgba(79, 172, 254, 0.4);
+            color: #4facfe;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s ease;
+        }
+
+        .control-btn:hover {
+            background: rgba(79, 172, 254, 0.3);
+        }
+
+        .control-btn.active {
+            background: #4facfe;
+            color: #1a1a2e;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            color: #808080;
+        }
+
+        .error {
+            text-align: center;
+            padding: 60px 20px;
+            color: #ff6b6b;
+        }
+
+        .room-label {
+            font-size: 12px;
+            fill: #a0a0a0;
+        }
+
+        .time-axis text {
+            font-size: 11px;
+            fill: #808080;
+        }
+
+        .time-axis line, .time-axis path {
+            stroke: #404040;
+        }
+
+        .grid line {
+            stroke: #2a2a2a;
+            stroke-dasharray: 2, 2;
+        }
+
+        .surgery-bar {
+            cursor: pointer;
+            transition: filter 0.2s ease;
+        }
+
+        .surgery-bar:hover {
+            filter: brightness(1.2);
+        }
+
+        .zoom-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .zoom-btn {
+            background: rgba(79, 172, 254, 0.2);
+            border: 1px solid rgba(79, 172, 254, 0.4);
+            color: #4facfe;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .zoom-btn:hover {
+            background: rgba(79, 172, 254, 0.3);
+        }
+
+        .zoom-label {
+            font-size: 12px;
+            color: #808080;
+            min-width: 50px;
+            text-align: center;
+        }
+
+        /* Responsive Styles */
+        @media screen and (max-width: 1024px) {
+            .header {
+                padding: 16px;
+            }
+
+            .header h1 {
+                font-size: 20px;
+            }
+
+            .stats {
+                gap: 16px;
+            }
+
+            .stat-item {
+                padding: 10px 16px;
+            }
+
+            .stat-item .value {
+                font-size: 18px;
+            }
+
+            .chart-container {
+                padding: 16px;
+            }
+
+            .svg-container {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+        }
+
+        @media screen and (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+
+            .header {
+                padding: 12px;
+                border-radius: 8px;
+            }
+
+            .header h1 {
+                font-size: 18px;
+            }
+
+            .header p {
+                font-size: 12px;
+            }
+
+            .stats {
+                gap: 12px;
+            }
+
+            .stat-item {
+                padding: 8px 12px;
+                flex: 1;
+                min-width: 90px;
+            }
+
+            .stat-item .label {
+                font-size: 10px;
+            }
+
+            .stat-item .value {
+                font-size: 16px;
+            }
+
+            .chart-container {
+                padding: 12px;
+                border-radius: 8px;
+            }
+
+            .controls {
+                gap: 8px;
+            }
+
+            .control-btn {
+                padding: 6px 12px;
+                font-size: 12px;
+            }
+
+            .zoom-btn {
+                width: 28px;
+                height: 28px;
+                font-size: 16px;
+            }
+
+            .legend {
+                gap: 16px;
+            }
+
+            .legend-section-title {
+                font-size: 10px;
+            }
+
+            .legend-items {
+                gap: 8px;
+            }
+
+            .legend-item {
+                font-size: 11px;
+            }
+
+            .tooltip {
+                position: fixed;
+                max-width: calc(100vw - 40px);
+                font-size: 12px;
+                padding: 10px 12px;
+            }
+
+            .tooltip-title {
+                font-size: 13px;
+            }
+        }
+
+        @media screen and (max-width: 480px) {
+            body {
+                padding: 8px;
+            }
+
+            .container {
+                max-width: 100%;
+            }
+
+            .header {
+                padding: 10px;
+                margin-bottom: 12px;
+            }
+
+            .header h1 {
+                font-size: 16px;
+                margin-bottom: 4px;
+            }
+
+            .header p {
+                font-size: 11px;
+            }
+
+            .stats {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .stat-item {
+                flex: 1;
+                min-width: 70px;
+                padding: 6px 8px;
+                border-left-width: 3px;
+            }
+
+            .stat-item .label {
+                font-size: 9px;
+            }
+
+            .stat-item .value {
+                font-size: 14px;
+            }
+
+            .chart-container {
+                padding: 8px;
+            }
+
+            .controls {
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .zoom-controls {
+                justify-content: center;
+            }
+
+            .control-btn {
+                width: 100%;
+                text-align: center;
+            }
+
+            .legend {
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .tooltip {
+                left: 10px !important;
+                right: 10px !important;
+                bottom: 10px !important;
+                top: auto !important;
+                transform: none;
+                max-width: 100%;
+            }
+
+            .tooltip.visible {
+                animation: slideUp 0.2s ease-out;
+            }
+
+            @keyframes slideUp {
+                from {
+                    transform: translateY(20px);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateY(0);
+                    opacity: 1;
+                }
+            }
+        }
+
+        /* Touch device optimizations */
+        @media (hover: none) and (pointer: coarse) {
+            .surgery-bar:hover {
+                filter: none;
+            }
+
+            .surgery-bar:active {
+                filter: brightness(1.2);
+            }
+
+            .control-btn:hover {
+                background: rgba(79, 172, 254, 0.2);
+            }
+
+            .control-btn:active {
+                background: rgba(79, 172, 254, 0.3);
+            }
+
+            .zoom-btn:hover {
+                background: rgba(79, 172, 254, 0.2);
+            }
+
+            .zoom-btn:active {
+                background: rgba(79, 172, 254, 0.3);
+            }
+
+            /* Touch tooltip */
+            .tooltip.touch-active {
+                position: fixed;
+                left: 50%;
+                bottom: 20px;
+                transform: translateX(-50%);
+                max-width: calc(100vw - 40px);
+                width: 320px;
+            }
+
+            /* Touch gesture hint */
+            .gesture-hint {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                color: #808080;
+                font-size: 12px;
+                margin-top: 8px;
+            }
+
+            .gesture-hint-icon {
+                font-size: 16px;
+            }
+        }
+
+        /* Print styles */
+        @media print {
+            body {
+                background: white;
+                color: black;
+            }
+
+            .header {
+                background: white;
+                border: 1px solid #ccc;
+            }
+
+            .chart-container {
+                background: white;
+                border: 1px solid #ccc;
+            }
+
+            .controls {
+                display: none;
+            }
+
+            .tooltip {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>手术室连台排程甘特图</h1>
+            <p>基于 D3.js 的交互式可视化 · 拖拽缩放 · 悬停详情</p>
+            <div class="stats" id="stats">
+                <div class="stat-item">
+                    <div class="label">手术数量</div>
+                    <div class="value" id="stat-surgeries">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">手术室数量</div>
+                    <div class="value" id="stat-rooms">-</div>
+                </div>
+                <div class="stat-item">
+                    <div class="label">总运行时长</div>
+                    <div class="value" id="stat-duration">-</div>
+                </div>
+            </div>
+            <div class="controls">
+                <div class="zoom-controls">
+                    <button class="zoom-btn" id="zoom-out">-</button>
+                    <span class="zoom-label" id="zoom-level">100%</span>
+                    <button class="zoom-btn" id="zoom-in">+</button>
+                    <button class="zoom-btn" id="zoom-reset">↺</button>
+                </div>
+                <button class="control-btn" id="toggle-legend">显示/隐藏图例</button>
+                <button class="control-btn" id="export-png">导出 PNG</button>
+            </div>
+            <div class="gesture-hint" id="gesture-hint" style="display: none;">
+                <span class="gesture-hint-icon">👆</span>
+                <span>左右滑动浏览时间轴</span>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <div class="chart-wrapper">
+                <div class="svg-container" id="svg-container">
+                    <div class="loading" id="loading">加载排程数据中...</div>
+                </div>
+            </div>
+            <div class="legend" id="legend" style="display: none;">
+                <div class="legend-section room-legend">
+                    <div class="legend-section-title">手术室</div>
+                    <div class="legend-items" id="room-legend-items"></div>
+                </div>
+                <div class="legend-section priority-legend">
+                    <div class="legend-section-title">优先级</div>
+                    <div class="legend-items" id="priority-legend-items"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // Configuration
+        const ROOM_COLORS = {
+            'OR001': '#4facfe',
+            'OR002': '#00f2fe',
+            'OR003': '#667eea'
+        };
+
+        const PRIORITY_COLORS = {
+            1: '#22c55e',  // 急诊/最低 - 绿色
+            2: '#84cc16',  // 低 - 浅绿
+            3: '#eab308',  // 中低 - 黄色
+            4: '#f97316',  // 中高 - 橙色
+            5: '#ef4444',  // 高 - 红色
+            6: '#dc2626'   // 最高 - 深红
+        };
+
+        const PRIORITY_LABELS = {
+            1: '急诊',
+            2: '最低',
+            3: '低',
+            4: '中',
+            5: '高',
+            6: '最高'
+        };
+
+        // State
+        let scheduleData = [];
+        let surgeriesInfo = {};
+        let currentZoom = 1;
+        const MIN_ZOOM = 0.5;
+        const MAX_ZOOM = 3;
+        const ZOOM_STEP = 0.25;
+
+        // Margins
+        const margin = { top: 40, right: 40, bottom: 60, left: 120 };
+        let width, height;
+        let svg, g, xScale, yScale, xAxis, yAxis;
+
+        // Load data
+        async function loadData() {
+            try {
+                const [scheduleRes, surgeriesRes] = await Promise.all([
+                    fetch('/api/schedule'),
+                    fetch('/api/surgeries')
+                ]);
+
+                if (!scheduleRes.ok || !surgeriesRes.ok) {
+                    throw new Error('API请求失败');
+                }
+
+                const scheduleJson = await scheduleRes.json();
+                const surgeriesJson = await surgeriesRes.json();
+
+                scheduleData = scheduleJson.data || [];
+
+                // Build surgeries info lookup
+                surgeriesJson.data.forEach(s => {
+                    surgeriesInfo[s.id] = s;
+                });
+
+                if (scheduleData.length === 0) {
+                    document.getElementById('loading').innerHTML = '暂无排程数据，请先运行求解器';
+                    return;
+                }
+
+                document.getElementById('loading').style.display = 'none';
+                updateStats();
+                createGantt();
+                createLegend();
+                document.getElementById('legend').style.display = 'flex';
+
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                document.getElementById('loading').innerHTML = `
+                    <div class="error">加载数据失败</div>
+                    <p style="margin-top: 10px; color: #808080;">${error.message}</p>
+                `;
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('stat-surgeries').textContent = scheduleData.length;
+
+            const rooms = [...new Set(scheduleData.map(s => s.room_id))];
+            document.getElementById('stat-rooms').textContent = rooms.length;
+
+            if (scheduleData.length > 0) {
+                const firstStart = new Date(Math.min(...scheduleData.map(s => new Date(s.start_time))));
+                const lastEnd = new Date(Math.max(...scheduleData.map(s => new Date(s.end_time))));
+                const durationMins = Math.round((lastEnd - firstStart) / 60000);
+                const hours = Math.floor(durationMins / 60);
+                const mins = durationMins % 60;
+                document.getElementById('stat-duration').textContent = `${hours}小时${mins}分钟`;
+            }
+        }
+
+        function createGantt() {
+            const container = document.getElementById('svg-container');
+            container.innerHTML = '';
+
+            // Get unique rooms sorted
+            const rooms = [...new Set(scheduleData.map(s => s.room_id))].sort();
+
+            // Base dimensions
+            const baseWidth = 1200;
+            const rowHeight = 60;
+            const barHeight = 36;
+
+            // Calculate time range
+            const startTimes = scheduleData.map(s => new Date(s.start_time));
+            const endTimes = scheduleData.map(s => new Date(s.end_time));
+            const minTime = new Date(Math.min(...startTimes));
+            const maxTime = new Date(Math.max(...endTimes));
+
+            // Add padding to time range
+            const timePadding = (maxTime - minTime) * 0.05;
+            const chartStart = new Date(minTime.getTime() - timePadding);
+            const chartEnd = new Date(maxTime.getTime() + timePadding);
+
+            // Calculate dimensions
+            width = baseWidth * currentZoom;
+            height = rooms.length * rowHeight + margin.top + margin.bottom;
+
+            // Create SVG
+            svg = d3.select('#svg-container')
+                .append('svg')
+                .attr('id', 'gantt-svg')
+                .attr('width', width)
+                .attr('height', height)
+                .attr('viewBox', `0 0 ${width} ${height}`);
+
+            // Create scales
+            const timeRange = chartEnd - chartStart;
+
+            xScale = d3.scaleTime()
+                .domain([chartStart, chartEnd])
+                .range([margin.left, width - margin.right]);
+
+            yScale = d3.scaleBand()
+                .domain(rooms)
+                .range([margin.top, height - margin.bottom])
+                .padding(0.3);
+
+            // Create main group
+            g = svg.append('g');
+
+            // Draw grid
+            const grid = g.append('g')
+                .attr('class', 'grid');
+
+            // Vertical grid lines (time)
+            const tickCount = Math.max(6, Math.floor(width / 150));
+            const timeTicks = xScale.ticks(tickCount);
+
+            grid.selectAll('.grid-line')
+                .data(timeTicks)
+                .enter()
+                .append('line')
+                .attr('class', 'grid-line')
+                .attr('x1', d => xScale(d))
+                .attr('x2', d => xScale(d))
+                .attr('y1', margin.top)
+                .attr('y2', height - margin.bottom)
+                .attr('stroke', '#2a2a2a')
+                .attr('stroke-dasharray', '2,2');
+
+            // Draw room backgrounds
+            rooms.forEach((room, i) => {
+                const y = yScale(room);
+                const isOdd = i % 2 === 0;
+
+                g.append('rect')
+                    .attr('x', margin.left)
+                    .attr('y', y)
+                    .attr('width', width - margin.left - margin.right)
+                    .attr('height', yScale.bandwidth())
+                    .attr('fill', isOdd ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.01)');
+            });
+
+            // Draw room labels
+            svg.selectAll('.room-label')
+                .data(rooms)
+                .enter()
+                .append('text')
+                .attr('class', 'room-label')
+                .attr('x', margin.left - 10)
+                .attr('y', d => yScale(d) + yScale.bandwidth() / 2)
+                .attr('text-anchor', 'end')
+                .attr('dominant-baseline', 'middle')
+                .text(d => d);
+
+            // Draw surgeries
+            const tooltip = document.getElementById('tooltip');
+
+            scheduleData.forEach(surgery => {
+                const startTime = new Date(surgery.start_time);
+                const endTime = new Date(surgery.end_time);
+                const room = surgery.room_id;
+                const y = yScale(room);
+                const surgeryInfo = surgeriesInfo[surgery.surgery_id] || {};
+                const priority = surgeryInfo.priority || 3;
+
+                const barX = xScale(startTime);
+                const barWidth = Math.max(20, xScale(endTime) - xScale(startTime));
+                const barY = y + (yScale.bandwidth() - barHeight) / 2;
+
+                const bar = g.append('g')
+                    .attr('class', 'surgery-bar')
+                    .attr('data-surgery-id', surgery.surgery_id);
+
+                // Bar background
+                bar.append('rect')
+                    .attr('x', barX)
+                    .attr('y', barY)
+                    .attr('width', barWidth)
+                    .attr('height', barHeight)
+                    .attr('rx', 4)
+                    .attr('fill', ROOM_COLORS[room] || '#667eea')
+                    .attr('opacity', 0.85);
+
+                // Priority indicator (left stripe)
+                bar.append('rect')
+                    .attr('x', barX)
+                    .attr('y', barY)
+                    .attr('width', 4)
+                    .attr('height', barHeight)
+                    .attr('rx', 2)
+                    .attr('fill', PRIORITY_COLORS[priority] || '#808080');
+
+                // Surgery label (if bar is wide enough)
+                if (barWidth > 60) {
+                    bar.append('text')
+                        .attr('x', barX + 10)
+                        .attr('y', barY + barHeight / 2)
+                        .attr('dominant-baseline', 'middle')
+                        .attr('fill', '#fff')
+                        .attr('font-size', '11px')
+                        .attr('font-weight', '500')
+                        .text(surgery.surgery_id);
+                }
+
+                // Tooltip events
+                bar.on('mouseenter', function(event) {
+                    const surgeryId = d3.select(this).attr('data-surgery-id');
+                    const info = surgeriesInfo[surgeryId] || {};
+
+                    tooltip.innerHTML = `
+                        <div class="tooltip-title">${info.procedure_name || surgeryId}</div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">手术ID</span>
+                            <span class="tooltip-value">${surgeryId}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">患者ID</span>
+                            <span class="tooltip-value">${info.patient_id || '-'}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">手术室</span>
+                            <span class="tooltip-value">${room}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">开始时间</span>
+                            <span class="tooltip-value">${formatTime(startTime)}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">结束时间</span>
+                            <span class="tooltip-value">${formatTime(endTime)}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">持续时间</span>
+                            <span class="tooltip-value">${Math.round((endTime - startTime) / 60000)}分钟</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">优先级</span>
+                            <span class="tooltip-value" style="color: ${PRIORITY_COLORS[priority]}">${PRIORITY_LABELS[priority] || '中'}</span>
+                        </div>
+                        ${info.emergency === 'true' || info.emergency === true ? `
+                        <div class="tooltip-row">
+                            <span class="tooltip-label" style="color: #ef4444;">⚡ 急诊</span>
+                        </div>
+                        ` : ''}
+                    `;
+
+                    tooltip.classList.add('visible');
+                })
+                .on('mousemove', function(event) {
+                    const tooltipRect = tooltip.getBoundingClientRect();
+                    let left = event.pageX + 15;
+                    let top = event.pageY - 10;
+
+                    // Keep tooltip in viewport
+                    if (left + tooltipRect.width > window.innerWidth - 20) {
+                        left = event.pageX - tooltipRect.width - 15;
+                    }
+                    if (top + tooltipRect.height > window.innerHeight - 20) {
+                        top = event.pageY - tooltipRect.height - 10;
+                    }
+
+                    tooltip.style.left = left + 'px';
+                    tooltip.style.top = top + 'px';
+                })
+                .on('mouseleave', function() {
+                    tooltip.classList.remove('visible');
+                });
+            });
+
+            // Draw X axis
+            xAxis = svg.append('g')
+                .attr('class', 'time-axis')
+                .attr('transform', `translate(0, ${height - margin.bottom})`)
+                .call(d3.axisBottom(xScale).ticks(tickCount).tickFormat(d3.timeFormat('%H:%M')));
+
+            // Draw Y axis (room labels are drawn separately for better positioning)
+            // Axis line
+            g.append('line')
+                .attr('x1', margin.left)
+                .attr('x2', margin.left)
+                .attr('y1', margin.top)
+                .attr('y2', height - margin.bottom)
+                .attr('stroke', '#404040');
+
+            // Bottom line
+            g.append('line')
+                .attr('x1', margin.left)
+                .attr('x2', width - margin.right)
+                .attr('y1', height - margin.bottom)
+                .attr('y2', height - margin.bottom)
+                .attr('stroke', '#404040');
+
+            // Zoom behavior
+            const zoom = d3.zoom()
+                .scaleExtent([MIN_ZOOM, MAX_ZOOM])
+                .translateExtent([[0, 0], [width, height]])
+                .on('zoom', handleZoom);
+
+            svg.call(zoom);
+
+            function handleZoom(event) {
+                currentZoom = event.transform.k;
+                document.getElementById('zoom-level').textContent = Math.round(currentZoom * 100) + '%';
+
+                const newWidth = baseWidth * currentZoom;
+                svg.attr('width', newWidth);
+
+                xScale.range([margin.left, newWidth - margin.right]);
+
+                // Update grid
+                grid.selectAll('.grid-line')
+                    .data(timeTicks)
+                    .attr('x1', d => xScale(d))
+                    .attr('x2', d => xScale(d));
+
+                // Update surgery bars
+                svg.selectAll('.surgery-bar').each(function(d) {
+                    const surgeryId = d3.select(this).attr('data-surgery-id');
+                    const surgery = scheduleData.find(s => s.surgery_id === surgeryId);
+                    if (!surgery) return;
+
+                    const barX = xScale(new Date(surgery.start_time));
+                    const barWidth = Math.max(20, xScale(new Date(surgery.end_time)) - xScale(new Date(surgery.start_time)));
+
+                    d3.select(this).select('rect')
+                        .attr('x', barX)
+                        .attr('width', barWidth);
+
+                    d3.select(this).select('rect').filter(function() {
+                        return d3.select(this).attr('width') === '4';
+                    }) // priority stripe
+                        .attr('x', barX);
+
+                    const textEl = d3.select(this).select('text');
+                    if (barWidth > 60 && textEl.empty()) {
+                        d3.select(this).append('text')
+                            .attr('x', barX + 10)
+                            .attr('y', yScale(surgery.room_id) + (yScale.bandwidth() - barHeight) / 2 + barHeight / 2)
+                            .attr('dominant-baseline', 'middle')
+                            .attr('fill', '#fff')
+                            .attr('font-size', '11px')
+                            .attr('font-weight', '500')
+                            .text(surgeryId);
+                    } else if (barWidth <= 60 && !textEl.empty()) {
+                        textEl.remove();
+                    } else {
+                        textEl.attr('x', barX + 10);
+                    }
+                });
+
+                // Update axis
+                xAxis.call(d3.axisBottom(xScale).ticks(tickCount).tickFormat(d3.timeFormat('%H:%M')));
+            }
+
+            // Expose zoom controls
+            window.zoomIn = () => {
+                currentZoom = Math.min(MAX_ZOOM, currentZoom + ZOOM_STEP);
+                svg.call(zoom.transform, d3.zoomIdentity.scale(currentZoom));
+            };
+
+            window.zoomOut = () => {
+                currentZoom = Math.max(MIN_ZOOM, currentZoom - ZOOM_STEP);
+                svg.call(zoom.transform, d3.zoomIdentity.scale(currentZoom));
+            };
+
+            window.zoomReset = () => {
+                currentZoom = 1;
+                svg.call(zoom.transform, d3.zoomIdentity);
+            };
+        }
+
+        function createLegend() {
+            // Room legend
+            const roomLegend = document.getElementById('room-legend-items');
+            const rooms = [...new Set(scheduleData.map(s => s.room_id))].sort();
+
+            rooms.forEach(room => {
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `
+                    <span class="legend-color" style="background: ${ROOM_COLORS[room] || '#667eea'}"></span>
+                    <span>${room}</span>
+                `;
+                roomLegend.appendChild(item);
+            });
+
+            // Priority legend
+            const priorityLegend = document.getElementById('priority-legend-items');
+
+            Object.keys(PRIORITY_LABELS).forEach(priority => {
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `
+                    <span class="legend-color" style="background: ${PRIORITY_COLORS[priority]}"></span>
+                    <span>${PRIORITY_LABELS[priority]}</span>
+                `;
+                priorityLegend.appendChild(item);
+            });
+        }
+
+        function formatTime(date) {
+            return d3.timeFormat('%H:%M')(date);
+        }
+
+        // Export PNG functionality
+        function exportToPng() {
+            const chartWrapper = document.querySelector('.chart-wrapper');
+            const header = document.querySelector('.header');
+            const legend = document.getElementById('legend');
+
+            if (!chartWrapper || !svg) {
+                alert('甘特图尚未生成，无法导出');
+                return;
+            }
+
+            // Create a container for export
+            const exportContainer = document.createElement('div');
+            exportContainer.style.position = 'absolute';
+            exportContainer.style.left = '-9999px';
+            exportContainer.style.top = '0';
+            exportContainer.style.background = 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)';
+            exportContainer.style.padding = '20px';
+            exportContainer.style.width = chartWrapper.scrollWidth + 40 + 'px';
+
+            // Clone header
+            const headerClone = header.cloneNode(true);
+            headerClone.style.background = 'rgba(255, 255, 255, 0.05)';
+            headerClone.style.marginBottom = '20px';
+            exportContainer.appendChild(headerClone);
+
+            // Clone chart
+            const chartClone = chartWrapper.cloneNode(true);
+            chartClone.style.background = 'rgba(255, 255, 255, 0.05)';
+            chartClone.style.borderRadius = '12px';
+            exportContainer.appendChild(chartClone);
+
+            // Clone legend if visible
+            if (legend.style.display !== 'none') {
+                const legendClone = legend.cloneNode(true);
+                legendClone.style.display = 'flex';
+                legendClone.style.marginTop = '20px';
+                exportContainer.appendChild(legendClone);
+            }
+
+            document.body.appendChild(exportContainer);
+
+            // Generate filename with timestamp
+            const now = new Date();
+            const timestamp = now.getFullYear() +
+                String(now.getMonth() + 1).padStart(2, '0') +
+                String(now.getDate()).padStart(2, '0') + '_' +
+                String(now.getHours()).padStart(2, '0') +
+                String(now.getMinutes()).padStart(2, '0') +
+                String(now.getSeconds()).padStart(2, '0');
+            const filename = `schedule_${timestamp}.png`;
+
+            // Use html2canvas to capture
+            html2canvas(exportContainer, {
+                backgroundColor: '#1a1a2e',
+                scale: 2,
+                useCORS: true,
+                logging: false
+            }).then(canvas => {
+                // Remove temporary container
+                document.body.removeChild(exportContainer);
+
+                // Create download link
+                const link = document.createElement('a');
+                link.download = filename;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            }).catch(error => {
+                document.body.removeChild(exportContainer);
+                console.error('导出PNG失败:', error);
+                alert('导出PNG失败，请重试');
+            });
+        }
+
+        // Event listeners
+        document.getElementById('zoom-in').addEventListener('click', () => {
+            if (window.zoomIn) window.zoomIn();
+        });
+
+        document.getElementById('zoom-out').addEventListener('click', () => {
+            if (window.zoomOut) window.zoomOut();
+        });
+
+        document.getElementById('zoom-reset').addEventListener('click', () => {
+            if (window.zoomReset) window.zoomReset();
+        });
+
+        document.getElementById('toggle-legend').addEventListener('click', () => {
+            const legend = document.getElementById('legend');
+            legend.style.display = legend.style.display === 'none' ? 'flex' : 'none';
+        });
+
+        document.getElementById('export-png').addEventListener('click', exportToPng);
+
+        // Touch gesture support for horizontal swipe
+        function initTouchGestures() {
+            const container = document.getElementById('svg-container');
+            const gestureHint = document.getElementById('gesture-hint');
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchStartTime = 0;
+            let isHorizontalSwipe = false;
+            const SWIPE_THRESHOLD = 30;
+            const SWIPE_TIME_THRESHOLD = 500;
+
+            // Detect touch device and show hint
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                gestureHint.style.display = 'flex';
+            }
+
+            container.addEventListener('touchstart', function(e) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+                touchStartTime = Date.now();
+                isHorizontalSwipe = false;
+            }, { passive: true });
+
+            container.addEventListener('touchmove', function(e) {
+                if (e.touches.length !== 1) return;
+
+                const deltaX = e.touches[0].clientX - touchStartX;
+                const deltaY = e.touches[0].clientY - touchStartY;
+
+                // Determine if this is primarily a horizontal swipe
+                if (!isHorizontalSwipe && (Math.abs(deltaX) > SWIPE_THRESHOLD || Math.abs(deltaY) > SWIPE_THRESHOLD)) {
+                    isHorizontalSwipe = Math.abs(deltaX) > Math.abs(deltaY);
+                }
+
+                if (isHorizontalSwipe && container.scrollWidth > container.clientWidth) {
+                    // Let native scroll handle it
+                    return;
+                }
+            }, { passive: true });
+
+            container.addEventListener('touchend', function(e) {
+                if (!isHorizontalSwipe) return;
+
+                const touchEndX = e.changedTouches[0].clientX;
+                const deltaX = touchEndX - touchStartX;
+                const deltaTime = Date.now() - touchStartTime;
+
+                // Quick horizontal swipe
+                if (Math.abs(deltaX) > SWIPE_THRESHOLD * 2 && deltaTime < SWIPE_TIME_THRESHOLD) {
+                    if (deltaX > 0) {
+                        // Swipe right - scroll left (show earlier time)
+                        container.scrollLeft -= 150;
+                    } else {
+                        // Swipe left - scroll right (show later time)
+                        container.scrollLeft += 150;
+                    }
+                }
+            }, { passive: true });
+
+            // Touch-friendly tooltip
+            const tooltip = document.getElementById('tooltip');
+            let activeTouchBar = null;
+
+            document.querySelectorAll('.surgery-bar').forEach(bar => {
+                bar.addEventListener('touchstart', function(e) {
+                    if (e.touches.length > 1) return; // Ignore multi-touch
+
+                    const surgeryId = this.getAttribute('data-surgery-id');
+                    const info = surgeriesInfo[surgeryId] || {};
+                    const surgery = scheduleData.find(s => s.surgery_id === surgeryId);
+                    if (!surgery) return;
+
+                    activeTouchBar = this;
+                    const startTime = new Date(surgery.start_time);
+                    const endTime = new Date(surgery.end_time);
+                    const room = surgery.room_id;
+                    const priority = info.priority || 3;
+
+                    tooltip.innerHTML = `
+                        <div class="tooltip-title">${info.procedure_name || surgeryId}</div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">手术ID</span>
+                            <span class="tooltip-value">${surgeryId}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">患者ID</span>
+                            <span class="tooltip-value">${info.patient_id || '-'}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">手术室</span>
+                            <span class="tooltip-value">${room}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">开始时间</span>
+                            <span class="tooltip-value">${formatTime(startTime)}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">结束时间</span>
+                            <span class="tooltip-value">${formatTime(endTime)}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">持续时间</span>
+                            <span class="tooltip-value">${Math.round((endTime - startTime) / 60000)}分钟</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-label">优先级</span>
+                            <span class="tooltip-value" style="color: ${PRIORITY_COLORS[priority]}">${PRIORITY_LABELS[priority] || '中'}</span>
+                        </div>
+                        ${info.emergency === 'true' || info.emergency === true ? `
+                        <div class="tooltip-row">
+                            <span class="tooltip-label" style="color: #ef4444;">⚡ 急诊</span>
+                        </div>
+                        ` : ''}
+                    `;
+
+                    tooltip.classList.add('touch-active');
+
+                    // Position tooltip at bottom center on touch
+                    tooltip.style.left = '50%';
+                    tooltip.style.top = 'auto';
+                    tooltip.style.bottom = '20px';
+                    tooltip.style.transform = 'translateX(-50%)';
+                    tooltip.classList.add('visible');
+                }, { passive: true });
+            });
+
+            // Hide tooltip when touching elsewhere
+            document.addEventListener('touchstart', function(e) {
+                if (activeTouchBar && !e.target.closest('.surgery-bar') && !e.target.closest('.tooltip')) {
+                    tooltip.classList.remove('visible');
+                    tooltip.classList.remove('touch-active');
+                    activeTouchBar = null;
+                }
+            }, { passive: true });
+
+            // Close tooltip on second tap elsewhere
+            let lastTapTime = 0;
+            document.addEventListener('touchend', function(e) {
+                const currentTime = Date.now();
+                if (currentTime - lastTapTime < 300 && !e.target.closest('.surgery-bar') && !e.target.closest('.tooltip')) {
+                    tooltip.classList.remove('visible');
+                    tooltip.classList.remove('touch-active');
+                    activeTouchBar = null;
+                }
+                lastTapTime = currentTime;
+            }, { passive: true });
+        }
+
+        // Initialize
+        loadData().then(() => {
+            initTouchGestures();
+        });
+    </script>
+</body>
+</html>
