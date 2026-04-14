@@ -327,7 +327,7 @@ class TestGetDefaultResourcePool:
         assert nurses[0].name == "张护士"
 
         # 验证麻醉师属性
-        assert anesthesiologists[0].id == "ANE001"
+        assert anesthesiologists[0].id == "A001"
 
         # 验证器械包属性
         assert instruments[0].id == "INS001"
@@ -335,6 +335,6 @@ class TestGetDefaultResourcePool:
         assert instruments[0].cooldown_minutes() == 40  # 30 + 10
 
         # 验证手术室属性
-        assert operating_rooms[0].id == "OR1"
+        assert operating_rooms[0].id == "OR001"
         assert operating_rooms[0].available_start == time(8, 0)
         assert operating_rooms[0].available_end == time(18, 0)

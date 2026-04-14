@@ -494,6 +494,7 @@ def get_default_resource_pool() -> Tuple[List[Nurse], List[Anesthesiologist], Li
     """
     返回默认资源池（内存中的示例数据）。
     用于快速测试，无需读取文件。
+    注意：ID 必须与 data/*.json 文件中的 ID 保持一致
     """
     nurses = [
         Nurse(id="N001", name="张护士", specialty="普外科"),
@@ -504,9 +505,9 @@ def get_default_resource_pool() -> Tuple[List[Nurse], List[Anesthesiologist], Li
     ]
 
     anesthesiologists = [
-        Anesthesiologist(id="ANE001", name="马麻醉师", available_days=[0, 1, 2, 3, 4]),
-        Anesthesiologist(id="ANE002", name="陈麻醉师", available_days=[0, 1, 2, 3, 4]),
-        Anesthesiologist(id="ANE003", name="林麻醉师", available_days=[1, 2, 3, 4, 5]),
+        Anesthesiologist(id="A001", name="赵志刚", available_days=[0, 1, 2, 3, 4]),
+        Anesthesiologist(id="A002", name="钱伟民", available_days=[0, 1, 2, 3, 4]),
+        Anesthesiologist(id="A003", name="孙建波", available_days=[1, 2, 3, 4, 5]),
     ]
 
     instruments = [
@@ -523,9 +524,9 @@ def get_default_resource_pool() -> Tuple[List[Nurse], List[Anesthesiologist], Li
     ]
 
     operating_rooms = [
-        OperatingRoom(id="OR1", name="1号手术室"),
-        OperatingRoom(id="OR2", name="2号手术室"),
-        OperatingRoom(id="OR3", name="3号手术室"),
+        OperatingRoom(id="OR001", name="1号手术室"),
+        OperatingRoom(id="OR002", name="2号手术室"),
+        OperatingRoom(id="OR003", name="3号手术室"),
     ]
 
     return nurses, anesthesiologists, instruments, operating_rooms

@@ -665,13 +665,25 @@ class SchedulingProblem:
             )
 
             # 如果手术被分配到某个手术室，则必须满足护士数量需求
+            # is_assigned 必须与手术是否在任意房间等价
             is_assigned = self.model.NewBoolVar(f's_is_assigned_{s_idx}')
+
+            # 反向约束：IF 手术在某个房间 THEN is_assigned = True
+            # 这样确保 is_assigned 正确反映手术是否被分配
+            for r_idx in range(self.m):
+                self.model.Add(
+                    is_assigned == 1
+                ).OnlyEnforceIf(self.surgery_active[(s_idx, r_idx)])
+
+            # 正向约束：IF is_assigned THEN 至少有一个房间活跃
             self.model.AddBoolOr([
                 self.surgery_active[(s_idx, r_idx)]
                 for r_idx in range(self.m)
             ]).OnlyEnforceIf(is_assigned)
 
+            # IF is_assigned THEN assigned_count == required_nurses
             self.model.Add(assigned_count == required_nurses).OnlyEnforceIf(is_assigned)
+            # IF NOT is_assigned THEN assigned_count == 0
             self.model.Add(assigned_count == 0).OnlyEnforceIf(is_assigned.Not())
 
     def _add_anesthesiologist_constraints(self):
@@ -688,11 +700,20 @@ class SchedulingProblem:
                 if required_anes_idx is not None:
                     # 如果手术被分配到某个手术室，则必须分配该麻醉师
                     is_assigned = self.model.NewBoolVar(f's_anes_assigned_{s_idx}')
+
+                    # 反向约束：IF 手术在某个房间 THEN is_assigned = True
+                    for r_idx in range(self.m):
+                        self.model.Add(
+                            is_assigned == 1
+                        ).OnlyEnforceIf(self.surgery_active[(s_idx, r_idx)])
+
+                    # 正向约束：IF is_assigned THEN 至少有一个房间活跃
                     self.model.AddBoolOr([
                         self.surgery_active[(s_idx, r_idx)]
                         for r_idx in range(self.m)
                     ]).OnlyEnforceIf(is_assigned)
 
+                    # IF is_assigned THEN 必须分配该麻醉师
                     self.model.Add(
                         self.anesthesiologist_assigned[(s_idx, required_anes_idx)] == 1
                     ).OnlyEnforceIf(is_assigned)
